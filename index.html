@@ -110,7 +110,7 @@ h2{font-size:22px;margin:0 0 4px}
   <p class="mut">掃完按「複製結果」，到 Claude 的盤點工具按「匯入掃描結果」貼上，品名和沒條碼的商品都在那邊處理。資料只存在這支手機，不會上傳。</p>
 </section>
 </main>
-<div id="cam" aria-label="即時掃描"><video id="vid" playsinline muted></video><div class="aim" id="aim"></div><div class="hud"><b id="camQ">0</b>件　<span id="camS"></span><div id="camLast">把條碼放進黃框，對到就會嗶一聲</div></div><div class="bot"><button type="button" id="camUndo" style="background:#2c2c32;color:#fff">復原上一筆</button><button type="button" id="camDone" style="background:var(--y);color:#141416">完成</button></div></div>
+<div id="cam" aria-label="即時掃描"><video id="vid" playsinline muted></video><div class="aim" id="aim"></div><div class="hud"><b id="camQ">0</b>件　<span id="camS"></span><div id="camLast">把條碼放進黃框，對到就會嗶一聲</div></div><div class="bot"><button type="button" id="camTorch" hidden style="background:#2c2c32;color:#fff">開手電筒</button><button type="button" id="camUndo" style="background:#2c2c32;color:#fff">復原上一筆</button><button type="button" id="camDone" style="background:var(--y);color:#141416">完成</button></div></div>
 <div id="zoom" role="dialog" aria-label="放大照片"><img alt=""></div>
 <datalist id="skus"></datalist>
 <script>
@@ -210,6 +210,9 @@ const CAM_S={stream:null,run:false,last:'',lastT:0,busy:false};
 async function openCam(){const W=await wasmLoad();if(!W){say('掃描元件載入失敗，請確認網路後重新整理。','err');return}
   try{CAM_S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}},audio:false})}
   catch(err){say('沒有拿到相機權限。請到 iPhone 設定 → Safari → 相機，改成「允許」，再重新整理。','err');return}
+  const tr=CAM_S.stream.getVideoTracks()[0];CAM_S.torch=false;
+  try{const cap=tr.getCapabilities?tr.getCapabilities():{};$('camTorch').hidden=!cap.torch;$('camTorch').textContent='開手電筒';
+    if(cap.focusMode&&cap.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{})}catch(e){$('camTorch').hidden=true}
   const v=$('vid');v.srcObject=CAM_S.stream;await v.play().catch(()=>{});$('cam').classList.add('on');CAM_S.run=true;camHud();loop(W)}
 function closeCam(){CAM_S.run=false;$('cam').classList.remove('on');if(CAM_S.stream)CAM_S.stream.getTracks().forEach(t=>t.stop());CAM_S.stream=null;render()}
 function camHud(){const all=items();$('camQ').textContent=all.reduce((a,i)=>a+(+i.qty||0),0).toLocaleString();$('camS').textContent='每次 +'+S.step}
@@ -230,6 +233,9 @@ async function loop(W){const v=$('vid');
     await sleep(60)}}
 let AC=null;function beep(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=1760;g.gain.value=.15;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.09)}catch(e){}}
 $('camDone').addEventListener('click',closeCam);
+$('camTorch').addEventListener('click',async()=>{const tr=CAM_S.stream&&CAM_S.stream.getVideoTracks()[0];if(!tr)return;
+  try{await tr.applyConstraints({advanced:[{torch:!CAM_S.torch}]});CAM_S.torch=!CAM_S.torch;$('camTorch').textContent=CAM_S.torch?'關手電筒':'開手電筒'}
+  catch(e){$('camLast').textContent='這支手機的瀏覽器不能開手電筒，請從控制中心打開'}});
 $('camUndo').addEventListener('click',()=>{const u=S.undo;if(!u){$('camLast').textContent='沒有可以復原的';return}if(u.prev)saveItem(u.prev);else{put(u.id,null);S.last=null}S.undo=null;CAM_S.last='';$('camLast').textContent='已復原上一筆';camHud()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&CAM_S.run)closeCam()});
 $('fScan').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;

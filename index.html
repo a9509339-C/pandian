@@ -95,7 +95,7 @@ h2{font-size:22px;margin:0 0 4px}
 <section class="scan" aria-label="掃描">
   <div class="total"><div><b id="tq">0</b><span>總件數</span></div><div><b id="tn">0</b><span>品項</span></div><div id="tbx"><b id="tb">0</b><span>待補 SKU</span></div></div>
   <label class="big off" id="bScan"><input class="vh" type="file" accept="image/*" capture="environment" id="fScan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke-width="1.6"/></svg>掃條碼 +<span id="stl">1</span></label>
-  <label class="big alt off" id="bPhoto" hidden><input class="vh" type="file" accept="image/*" capture="environment" id="fPhoto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>拍沒條碼的商品</label>
+  <label class="big alt off" id="bPhoto"><input class="vh" type="file" accept="image/*" capture="environment" id="fPhoto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>拍沒條碼的商品</label>
   <form id="man" autocomplete="off"><input id="mIn" placeholder="手動輸入條碼或 SKU" enterkeyhint="done" aria-label="手動輸入條碼或 SKU"><button class="btn pri">加入</button></form>
   <div class="step">每次加<span id="steps"></span><span>件</span></div>
   <p id="msg" role="status"><span id="ld">正在讀取資料…</span></p>
@@ -106,7 +106,7 @@ h2{font-size:22px;margin:0 0 4px}
   <p class="mut" id="sumline"></p>
   <div class="bar"><button class="chip" data-f="all" aria-pressed="true">全部</button><button class="chip" data-f="blank" aria-pressed="false">待補 SKU</button><input id="q" type="search" placeholder="搜尋 SKU、品名、條碼" aria-label="搜尋"></div>
   <div id="rows"></div>
-  <div class="acts"><button class="btn" id="xDl">下載 Excel 用的檔案</button><button class="btn pri" id="xCp">複製結果</button><button class="btn" id="xNew">開始新的盤點</button><button class="btn dng" id="xDel">刪除這次盤點</button></div>
+  <div class="acts"><button class="btn" id="xDl">下載 Excel 用的檔案</button><button class="btn pri" id="xCp">複製結果（含照片）</button><button class="btn" id="xNew">開始新的盤點</button><button class="btn dng" id="xDel">刪除這次盤點</button></div>
   <p class="mut">掃完按「複製結果」，到 Claude 的盤點工具按「匯入掃描結果」貼上，品名和沒條碼的商品都在那邊處理。資料只存在這支手機，不會上傳。</p>
 </section>
 </main>
@@ -249,7 +249,7 @@ async function addPhoto(f){
   say('照片處理中…');let im,u;try{({im,u}=await loadImg(f));
     const it={id:rid(),sid:meta().cur,code:'',sku:'',name:'',qty:S.step,photo:'',img:'',note:'',t:Date.now()};
     let up=false;if(S.assets){try{const big=toCanvas(im,1100);const blob=await new Promise(r=>big.toBlob(r,'image/jpeg',.72));const a=await S.assets.upload(blob);it.photo=a.id;up=true}catch(err){console.error(err)}}
-    if(!up)it.img=toCanvas(im,420).toDataURL('image/jpeg',.6);
+    if(!up)it.img=toCanvas(im,640).toDataURL('image/jpeg',.62);
     S.undo={id:it.id,prev:null};saveItem(it);S.last=it.id;buzz();say('已加入照片商品，數量可以在下面改，SKU 之後用電腦補。','ok');render()}
   catch(err){say('這張照片打不開，請再拍一次。','err')}finally{if(u)URL.revokeObjectURL(u)}}
 $('msg').addEventListener('click',e=>{if(e.target.id==='asPhoto'&&S.fail){const f=S.fail;S.fail=null;addPhoto(f)}});
@@ -328,7 +328,8 @@ $('xDl').addEventListener('click',async()=>{const t=table();if(t.length<2){say('
   if(!S.dl){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);say('已下載 '+fn+'，用 Excel 開啟即可。','ok');return}
   try{await S.dl.save({filename:fn,data:csv});say('已下載 '+fn+'，用 Excel 開啟即可。','ok')}catch(e){say('沒有下載。可以改用「複製表格」貼到 Excel。','err')}});
 $('xCp').addEventListener('click',async()=>{const t=table();if(t.length<2){say('清單是空的。','err');return}
-  try{await navigator.clipboard.writeText(t.map(r=>r.map(c=>String(c).replace(/[\t\n]/g,' ')).join('\t')).join('\n'));say('已複製。到 Claude 盤點工具按「匯入掃描結果」貼上；匯入後可以在這裡按「開始新的盤點」清空。','ok')}catch(e){say('複製被瀏覽器擋住了，請改用下載。','err')}});
+  const pack='#PANDIAN1\n'+JSON.stringify(items().reverse().map(i=>({sku:i.sku||'',name:i.name||'',qty:+i.qty||0,code:i.code||'',note:i.note||'',img:i.img&&i.img.startsWith('data:image/')?i.img:''})));
+  try{await navigator.clipboard.writeText(pack);say('已複製。到 Claude 盤點工具按「匯入掃描結果」貼上；匯入後可以在這裡按「開始新的盤點」清空。','ok')}catch(e){say('複製被瀏覽器擋住了，請改用下載。','err')}});
 
 /* ---------- 啟動 ---------- */
 function goLocal(why){S.mode='local';try{const o=JSON.parse(localStorage.getItem(LK)||'{}');for(const k in o)S.docs.set(k,o[k])}catch(e){}
